@@ -99,6 +99,10 @@ const CLIPBOARD_BLACKLISTS = {
     unwrap: ['.Apple-interchange-newline', 'DIV'], // These elements' children will be unwrapped.
     remove: ['META', 'STYLE', 'SCRIPT'], // These elements will be removed along with their children.
 };
+const DOMPURIFY_CONFIG = {
+    IN_PLACE: true,
+    FORBID_ATTR: ["data-tooltip-template", "data-tooltip-info"],
+};
 export const CLIPBOARD_WHITELISTS = {
     nodes: [
         // Style
@@ -843,7 +847,7 @@ export class OdooEditor extends EventTarget {
                 if (this._collabClientId) {
                     const fakeNode = document.createElement('fake-el');
                     fakeNode.appendChild(node);
-                    DOMPurify.sanitize(fakeNode, { IN_PLACE: true });
+                    DOMPurify.sanitize(fakeNode, DOMPURIFY_CONFIG);
                     node = fakeNode.childNodes[0];
                     if (!node) {
                         continue;
@@ -998,7 +1002,7 @@ export class OdooEditor extends EventTarget {
                         nodeToRemove = this.unserializeNode(mutation.node);
                         const fakeNode = document.createElement('fake-el');
                         fakeNode.appendChild(nodeToRemove);
-                        DOMPurify.sanitize(fakeNode, { IN_PLACE: true });
+                        DOMPurify.sanitize(fakeNode, DOMPURIFY_CONFIG);
                         nodeToRemove = fakeNode.childNodes[0];
                         if (!nodeToRemove) {
                             continue;
@@ -2533,7 +2537,7 @@ export class OdooEditor extends EventTarget {
         this.observer.takeRecords();
         node.setAttribute(attributeName, attributeValue);
         this.observerFlush();
-        DOMPurify.sanitize(node, { IN_PLACE: true });
+        DOMPurify.sanitize(node, DOMPURIFY_CONFIG);
         if (next) {
             next.before(node);
         } else if (parent) {
