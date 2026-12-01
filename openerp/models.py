@@ -77,6 +77,21 @@ _schema = logging.getLogger(__name__ + '.schema')
 regex_order = re.compile('^(\s*([a-z0-9:_]+|"[a-z0-9:_]+")(\s+(desc|asc))?\s*(,|$))+(?<!,)$', re.I)
 regex_object_name = re.compile(r'^[a-z0-9_.]+$')
 onchange_v7 = re.compile(r"^([a-zA-Z]\w+)\((.*)\)$")
+regex_read_group_spec = re.compile(r'(\w+)(?::(\w*))?(?::\w*)*$')  # For _read_group
+
+
+def parse_read_group_spec(spec):
+    """ Return a pair corresponding to the given groupby/aggregate specification. """
+    res_match = regex_read_group_spec.match(spec)
+    if not res_match:
+        raise ValueError(
+            'Invalid aggregate/groupby specification %r.\n'
+            '- Valid aggregate specification looks like "<field_name>:<agg>" example: "quantity:sum".\n'
+            '- Valid groupby specification looks like "<no_datish_field_name>" or "<datish_field_name>:<granularity>" example: "date:month".'
+            % (spec,)
+        )
+    return res_match.groups()
+
 
 AUTOINIT_RECALCULATE_STORED_FIELDS = 1000
 
@@ -1947,6 +1962,7 @@ class BaseModel(object):
             Helper method to collect important information about groupbys: raw
             field name, type, time information, qualified name, ...
         """
+        parse_read_group_spec(gb)
         split = gb.split(':')
         field_type = self._fields[split[0]].type
         gb_function = split[1] if len(split) == 2 else None
