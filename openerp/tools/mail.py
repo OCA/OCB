@@ -64,6 +64,8 @@ def html_sanitize(src, silent=True, strict=False, strip_style=False):
     if not src:
         return src
     src = ustr(src, errors='replace')
+    # html: remove charset declarations from meta tags, the source is already decoded
+    src = re.sub(r'(<meta\b[^<>]*?)\bcharset\s*=\s*(?:"[^"<>]*"|\'[^\'<>]*\'|[^\s"\'<>;]+)', r'\1', src, flags=re.IGNORECASE)
 
     logger = logging.getLogger(__name__ + '.html_sanitize')
 
@@ -105,8 +107,12 @@ def html_sanitize(src, silent=True, strict=False, strip_style=False):
 
     try:
         # some corner cases make the parser crash (such as <SCRIPT/XSS SRC=\"http://ha.ckers.org/xss.js\"></SCRIPT> in test_mail)
+        src = src.replace('--!>', '-->')
+        src = re.sub(r'(<!-->|<!--->)', '<!-- -->', src)
         cleaner = _Cleaner(**kwargs)
         cleaned = cleaner.clean_html(src)
+        cleaned = cleaned.replace('--!>', '-->')
+        cleaned = re.sub(r'(<!-->|<!--->)', '<!-- -->', cleaned)
         # MAKO compatibility: $, { and } inside quotes are escaped, preventing correct mako execution
         cleaned = cleaned.replace('%24', '$')
         cleaned = cleaned.replace('%7B', '{')
