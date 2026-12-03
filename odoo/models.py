@@ -80,9 +80,10 @@ def parse_read_group_spec(spec: str) -> tuple:
     res_match = regex_read_group_spec.match(spec)
     if not res_match:
         raise ValueError(
-            f'Invalid aggregate/groupby specification {spec!r}.\n'
+            'Invalid aggregate/groupby specification %r.\n'
             '- Valid aggregate specification looks like "<field_name>:<agg>" example: "quantity:sum".\n'
             '- Valid groupby specification looks like "<no_datish_field_name>" or "<datish_field_name>:<granularity>" example: "date:month".'
+            % spec
         )
     return res_match.groups()
 
