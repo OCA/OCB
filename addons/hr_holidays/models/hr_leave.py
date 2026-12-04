@@ -1072,6 +1072,10 @@ class HrLeave(models.Model):
                     h.company_id == leave.company_id
                 ) if not leave.work_entry_type_id.include_public_holidays_in_duration else self.env['resource.calendar.leaves']
                 hours = leave._subtract_public_holidays(filtered_public_holidays)
+                # without hours per day the window covers the whole day, count at most the average hours of a day instead
+                average_day_hours = 0
+                if calendar._is_flexible() and not calendar._is_fully_flexible() and not calendar.hours_per_day:
+                    average_day_hours = calendar.hours_per_week / 7
                 if leave.work_entry_type_request_unit != 'hour':
                     # days of the request that are not public holidays, in the timezone of the employee
                     tz = ZoneInfo(leave.employee_id.sudo()._get_tz())
@@ -1093,8 +1097,12 @@ class HrLeave(models.Model):
                         if leave.request_date_to_period == 'am' and leave.request_date_to in off_dates:
                             days -= 0.5
                     days = max(0, days)
+                    if average_day_hours:
+                        hours = days * average_day_hours
                 elif calendar._is_fully_flexible() or not calendar.hours_per_day:
                     days = hours / 24
+                    if average_day_hours:
+                        hours = min(hours, average_day_hours)
                 else:
                     days = hours / calendar.hours_per_day
             elif leave.work_entry_type_request_unit == 'day' and check_work_entry_type:
@@ -1168,7 +1176,7 @@ class HrLeave(models.Model):
                 tz = leave.employee_id._get_tz(leave.date_from) or tz
             leave.tz = tz
 
-    @api.depends('number_of_hours', 'number_of_days')
+    @api.depends('number_of_hours', 'number_of_days', 'work_entry_type_id')
     def _compute_duration_display(self):
         for leave in self:
             duration = float_round(leave.number_of_days, precision_digits=2)
@@ -2792,8 +2800,12 @@ class HrLeave(models.Model):
 
     def _track_log_get_default_subtype(self, track_init_values):
         if 'state' in track_init_values and self.state == 'validate':
-            leave_notif_subtype = self.work_entry_type_id.leave_notif_subtype_id
-            return leave_notif_subtype or self.env.ref('hr_holidays.mt_leave')
+            leave_notif_subtype = (
+                self.work_entry_type_id.leave_notif_subtype_id
+                or self.env.ref('hr_holidays.mt_leave', raise_if_not_found=False)
+            )
+            if leave_notif_subtype:
+                return leave_notif_subtype
         return super()._track_log_get_default_subtype(track_init_values)
 
     def message_subscribe(self, partner_ids=None, subtype_ids=None):
