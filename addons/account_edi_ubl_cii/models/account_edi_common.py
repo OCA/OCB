@@ -104,7 +104,7 @@ EAS_MAPPING = {
     'RS': {'9948': 'vat'},
     'SE': {'0007': 'company_registry', '9955': 'vat'},
     'SI': {'9949': 'vat'},
-    'SK': {'0245': 'company_registry', '9950': 'vat'},
+    'SK': {'0245': 'l10n_sk_dic', '9950': 'vat'},
     'SM': {'9951': 'vat'},
     'TR': {'9952': 'vat'},
     'VA': {'9953': 'vat'},
@@ -538,8 +538,9 @@ class AccountEdiCommon(models.AbstractModel):
     def _import_attachments(self, invoice, tree):
         # Import the embedded documents in the xml if some are found
         attachments = self.env['ir.attachment']
-        if invoice.message_main_attachment_id:
-            # Invoice look like it was already imported, don't import attachments again
+        main_attachment = invoice.message_main_attachment_id
+        if main_attachment.mimetype == 'application/pdf':
+            # The invoice already has a PDF, so skip embedded attachment import.
             return attachments
 
         attachments_data = attachments._extract_additional_documents(tree)
@@ -549,18 +550,18 @@ class AccountEdiCommon(models.AbstractModel):
                 'res_model': invoice._name,
             })
         attachments = self.env['ir.attachment'].create(attachments_data)
-        # Upon receiving an email (containing an xml) with a configured alias to create invoice, the xml is
-        # set as the main_attachment. To be rendered in the form view, the pdf should be the main_attachment.
+        # Use the embedded PDF for the invoice preview, including when the XML came by email.
         for attachment in attachments:
-            if invoice.message_main_attachment_id and \
-                    invoice.message_main_attachment_id.name.endswith('.xml') and \
-                    'pdf' not in invoice.message_main_attachment_id.mimetype and \
-                    attachment.mimetype == 'application/pdf':
+            if attachment.mimetype == 'application/pdf' and (
+                not main_attachment
+                or (main_attachment.name.endswith('.xml') and 'pdf' not in main_attachment.mimetype)
+            ):
                 invoice._message_set_main_attachment_id(attachment, force=True, filter_xml=False)
+                break
         return attachments
 
     def _import_partner(self, company_id, name, phone, email, vat, country_code=False, peppol_eas=False, peppol_endpoint=False, street=False, street2=False, city=False, zip_code=False):
-        """ Retrieve the partner, if no matching partner is found, create it (only if he has a vat and a name) """
+        """ Retrieve the partner, if no matching partner is found, create it if name is available"""
         logs = []
         if peppol_eas and peppol_endpoint:
             domain = [('peppol_eas', '=', peppol_eas), ('peppol_endpoint', '=', peppol_endpoint)]
@@ -569,7 +570,7 @@ class AccountEdiCommon(models.AbstractModel):
         partner = self.env['res.partner'] \
             .with_company(company_id) \
             ._retrieve_partner(name=name, phone=phone, email=email, vat=vat, domain=domain)
-        if not partner and name and vat:
+        if not partner and name:
             partner_vals = {'name': name, 'email': email, 'phone': phone, 'street': street, 'street2': street2,
                             'zip': zip_code, 'city': city, 'is_company': True}
             if peppol_eas and peppol_endpoint:
@@ -581,7 +582,7 @@ class AccountEdiCommon(models.AbstractModel):
             if country:
                 partner_vals['country_id'] = country.id
             partner = self.env['res.partner'].create(partner_vals)
-            if vat and self.env['res.partner']._run_vat_test(vat, country, partner.is_company):
+            if vat and self.env['res.partner']._run_vat_test(vat, country):
                 partner.vat = vat
             logs.append(_("Could not retrieve a partner corresponding to '%s'. A new partner was created.", name))
         return partner, logs
