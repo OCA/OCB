@@ -1864,9 +1864,6 @@ class AccountTax(models.Model):
                 if current_mode == 'excluded':
                     # Price-excluded rounding.
                     raw_total_excluded = values[f'target_total_excluded{delta_currency_indicator}']
-                    if not raw_total_excluded:
-                        continue
-
                     rounded_raw_total_excluded = delta_currency.round(raw_total_excluded)
                     total_excluded = values[f'total_excluded{delta_currency_indicator}']
                     delta_total_excluded = rounded_raw_total_excluded - total_excluded
@@ -1883,9 +1880,6 @@ class AccountTax(models.Model):
                         values[f'target_total_excluded{delta_currency_indicator}']
                         + values[f'target_tax_amount{delta_currency_indicator}']
                     )
-                    if not raw_total_included:
-                        continue
-
                     rounded_raw_total_included = delta_currency.round(raw_total_included)
                     total_included = (
                         values[f'total_excluded{delta_currency_indicator}']
@@ -3167,12 +3161,12 @@ class AccountTax(models.Model):
         base_line_map = {}
         for base_line in base_lines:
             price_unit_after_discount = base_line['price_unit'] * (1 - (base_line['discount'] / 100.0))
-            new_base_line = self._prepare_base_line_for_taxes_computation(
-                base_line,
-                price_unit=base_line['quantity'] * price_unit_after_discount,
-                quantity=1.0,
-                discount=0.0,
-            )
+            new_base_line = {
+                **base_line,
+                'price_unit': base_line['quantity'] * price_unit_after_discount,
+                'quantity': 1.0,
+                'discount': 0.0,
+            }
             grouping_key = {'tax_ids': new_base_line['tax_ids']}
             if grouping_function:
                 grouping_key.update(grouping_function(new_base_line))
