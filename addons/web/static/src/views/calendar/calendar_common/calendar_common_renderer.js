@@ -138,7 +138,7 @@ export class CalendarCommonRenderer extends Component {
             title: record.title,
             start: record.start.toISO(),
             end:
-                ["week", "month"].includes(this.props.model.scale) && record.isAllDay
+                ["day", "week", "month"].includes(this.props.model.scale) && record.isAllDay
                     ? record.end.plus({ days: 1 }).toISO()
                     : record.end.toISO(),
             allDay: record.isAllDay,
@@ -249,7 +249,7 @@ export class CalendarCommonRenderer extends Component {
         };
         if (end) {
             res.end = luxon.DateTime.fromJSDate(end);
-            if (["week", "month"].includes(this.props.model.scale) && allDay) {
+            if (["day", "week", "month"].includes(this.props.model.scale) && allDay) {
                 res.end = res.end.minus({ days: 1 });
             }
         }
