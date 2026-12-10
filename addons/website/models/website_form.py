@@ -99,7 +99,7 @@ class IrModel(models.Model):
             if 'domain' in fields_get[field] and isinstance(fields_get[field]['domain'], str):
                 del fields_get[field]['domain']
             if fields_get[field].get('readonly') or field in models.MAGIC_COLUMNS or \
-                    fields_get[field]['type'] in ('many2one_reference', 'json', 'reference'):
+                    fields_get[field]['type'] in ('many2one_reference', 'json', 'reference', 'serialized'):
                 del fields_get[field]
             elif fields_get[field]['type'] == 'properties':
                 property_field = fields_get[field]
@@ -125,7 +125,10 @@ class IrModel(models.Model):
                         # (e.g. res.partner and mailing.contact), In that case
                         # property definitions must be taken from properties.base.definition,
                         # which stores property definitions for models without a parent.
-                        properties_definitions = self.env['properties.base.definition'] \
+                        # Only admins can read the base definition, we use sudo
+                        # after checking that the user can read the model
+                        model.check_access('read')
+                        properties_definitions = self.env['properties.base.definition'].sudo() \
                             ._get_definition_for_property_field(model_name, field) \
                             .properties_definition
                     for property_definition in properties_definitions:
