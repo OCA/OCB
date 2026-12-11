@@ -3783,8 +3783,9 @@ class AccountTax(models.Model):
                 base_line = target_factor['base_line']
                 tax_details = base_line['tax_details']
                 tax_details[f'delta_total_excluded{delta_suffix}'] += amount_to_distribute
-                if delta_suffix == '_currency':
-                    base_line['price_unit'] += amount_to_distribute
+
+        for base_line in new_base_lines:
+            base_line['price_unit'] += base_line['tax_details']['delta_total_excluded_currency']
 
         return new_base_lines
 
@@ -4073,12 +4074,24 @@ class AccountTax(models.Model):
                 first_tax_details['total_included'] += first_tax_data['tax_amount']
 
             # Split 'base_line'.
+            # The price-included part of the removed taxes has to be removed from the price of the first base line.
+            first_price_unit = base_line['price_unit']
+            removed_included_amount = sum(
+                tax_data['raw_tax_amount_currency']
+                for tax_data in [tax_data_to_remove] + second_tax_details['taxes_data']
+                if tax_data['price_include']
+            )
+            quantity_after_discount = base_line['quantity'] * (1 - base_line['discount'] / 100.0)
+            if removed_included_amount and quantity_after_discount:
+                first_price_unit -= removed_included_amount / quantity_after_discount
+
             first_taxes = self.env['account.tax']
             for tax_data in first_tax_details['taxes_data']:
                 first_taxes += tax_data['tax']
             first_base_line = self._prepare_base_line_for_taxes_computation(
                 base_line,
                 tax_ids=first_taxes,
+                price_unit=first_price_unit,
                 tax_details=first_tax_details,
             )
 
