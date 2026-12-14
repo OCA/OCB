@@ -2066,6 +2066,7 @@ class AccountEdiUBL(models.AbstractModel):
         :return:            A dict, added to the taxes in the grouping key of
                             account.tax._reduce_base_lines_with_grouping_function.
         """
+        # TO BE REMOVED IN MASTER
         return {}
 
     def _preprocess_base_lines(self, invoice, base_lines):
@@ -2077,6 +2078,7 @@ class AccountEdiUBL(models.AbstractModel):
 
         base_lines belonging to sections without `collapse_composition` are left untouched.
         """
+        # TO BE REMOVED IN MASTER
         AccountTax = self.env['account.tax']
 
         def _get_collapsed_section_line_ids(invoice, base_lines):
@@ -2158,8 +2160,11 @@ class AccountEdiUBL(models.AbstractModel):
         self._ubl_add_values_customer(vals, customer)
         self._ubl_add_values_delivery(vals, delivery)
 
-        base_lines, vals['tax_lines'] = invoice._get_rounded_base_and_tax_lines()
-        vals['base_lines'] = self._preprocess_base_lines(invoice, base_lines)
+        vals['base_lines'], vals['tax_lines'] = invoice._get_rounded_base_and_tax_lines()
+
+        # Collapse the base_lines of sections/subsections flagged with 'collapse_composition'.
+        self._invoice_collapse_base_lines_composition(vals)
+
         return vals
 
     def _export_invoice(self, invoice):
