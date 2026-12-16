@@ -3168,6 +3168,11 @@ class TestPdpReportsFlowLifecycle(TestL10nFrPdpCommon):
         self.assertEqual(len(invoices), 1)
         self.assertEqual(invoices[0].findtext('ID'), invoice.name)
 
+    def test_l10n_fr_pdp_status_selection_has_no_duplicate_keys(self):
+        selection = self.env['account.move'].fields_get(['l10n_fr_pdp_status'])['l10n_fr_pdp_status']['selection']
+        keys = [key for key, _label in selection]
+        self.assertEqual(keys, list(dict.fromkeys(keys)))
+
     def test_force_update_f10_moves_find_parent_receivable_account_on_branch(self):
         """
         Activating PDP flow-10 reporting on a branch company should allow

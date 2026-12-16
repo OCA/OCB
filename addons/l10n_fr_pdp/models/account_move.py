@@ -84,11 +84,13 @@ class AccountMove(models.Model):
         tracking=True,
     )
     l10n_fr_pdp_status = fields.Selection(
-        selection=[
+        selection=list(dict([
             ('out_of_scope', "Out of scope"),
             ('pending', "Pending"),
             ('error', "Error"),
-        ] + FLOW_OPEN_STATES_SELECTION + FLOW_SENT_STATES_SELECTION,
+            *FLOW_OPEN_STATES_SELECTION,
+            *FLOW_SENT_STATES_SELECTION,
+        ]).items()),
         string="E-Reporting Status",
         compute='_compute_l10n_fr_pdp_status',
         store=True,
