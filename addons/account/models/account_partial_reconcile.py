@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 from psycopg2 import sql
 
 from odoo import api, fields, models, _, Command
@@ -287,8 +286,8 @@ class AccountPartialReconcile(models.Model):
                 if not move_values:
                     continue
 
-                # No payment, no CABA
-                if not self.env['account.move.line'].is_payment((move + counterpart_move).line_ids):
+                # CABA move should only be considered if at least one of the moves is not an invoice.
+                if move.is_invoice(include_receipts=True) and counterpart_move.is_invoice(include_receipts=True):
                     continue
 
                 # Check the cash basis configuration only when at least one cash basis tax entry need to be created.
@@ -320,7 +319,10 @@ class AccountPartialReconcile(models.Model):
                     source_line = partial.credit_move_id
                     counterpart_line = partial.debit_move_id
 
-                payment_date = counterpart_line.date
+                if counterpart_line.move_id.is_invoice(include_receipts=True):
+                    payment_date = move.date
+                else:
+                    payment_date = counterpart_line.date
 
                 if move_values['currency'] == move.company_id.currency_id:
                     # Ignore the exchange difference.
