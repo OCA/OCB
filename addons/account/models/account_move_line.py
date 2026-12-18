@@ -1360,7 +1360,15 @@ class AccountMoveLine(models.Model):
             else:
                 line.discount_allocation_key = False
 
-    @api.depends('account_id', 'company_id', 'currency_rate', 'move_id.line_ids.account_id', 'move_id.line_ids.discount', 'move_id.line_ids.analytic_distribution')
+    @api.depends(
+        'account_id', 'company_id', 'currency_rate',
+        'move_id.line_ids.account_id',
+        'move_id.line_ids.discount',
+        'move_id.line_ids.quantity',
+        'move_id.line_ids.price_unit',
+        'move_id.line_ids.tax_ids',
+        'move_id.line_ids.analytic_distribution',
+    )
     def _compute_discount_allocation_needed(self):
         def _get_discount_before_rounding(line):
             base_line = line.move_id._prepare_product_base_line_for_taxes_computation(line)
@@ -2045,7 +2053,7 @@ class AccountMoveLine(models.Model):
     @api.model
     def search_fetch(self, domain, field_names=None, offset=0, limit=None, order=None):
         def to_tuple(t):
-            return tuple(map(to_tuple, t)) if isinstance(t, (list, tuple)) else t
+            return tuple(map(to_tuple, t)) if isinstance(t, (list, tuple, Domain)) else t
         order = (order or self._order)
         if not re.search(r'\bid\b', order):
             # Make an explicit order because we will need to reverse it
