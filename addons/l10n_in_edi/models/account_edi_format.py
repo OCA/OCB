@@ -403,7 +403,7 @@ class AccountEdiFormat(models.Model):
             "CesAmt": self._l10n_in_round_value(tax_details_by_code.get("cess_amount", 0.00)),
             "CesNonAdvlAmt": self._l10n_in_round_value(
                 tax_details_by_code.get("cess_non_advol_amount", 0.00)),
-            "StateCesRt": self._l10n_in_round_value(tax_details_by_code.get("state_cess_rate_amount", 0.00), 3),
+            "StateCesRt": self._l10n_in_round_value(tax_details_by_code.get("state_cess_rate", 0.00), 3),
             "StateCesAmt": self._l10n_in_round_value(tax_details_by_code.get("state_cess_amount", 0.00)),
             "StateCesNonAdvlAmt": self._l10n_in_round_value(
                 tax_details_by_code.get("state_cess_non_advol_amount", 0.00)),
@@ -568,6 +568,9 @@ class AccountEdiFormat(models.Model):
             json_payload.update({
                 "ShipDtls": self._get_l10n_in_edi_partner_details(saler_buyer.get("ship_to_details"), is_overseas=is_overseas)
             })
+            # prevent error of state code and GST state code mismatch if child delivery contact in different state
+            if saler_buyer.get("buyer_details").vat == saler_buyer.get("ship_to_details").vat:
+                json_payload['ShipDtls'].pop('GSTIN')
         if is_overseas:
             json_payload.update({
                 "ExpDtls": {
