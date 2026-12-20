@@ -15,9 +15,12 @@ class TestSaleProject(HttpCase, TestSaleProjectCommon):
         super().setUpClass()
 
         cls.project_plan, _other_plans = cls.env['account.analytic.plan']._get_all_plans()
-        cls.analytic_plan = cls.env['account.analytic.plan'].create({
-            'name': 'Plan Test',
-        })
+        # Create all the analytic plans at once, to add their fields to the models in a single registry reload
+        cls.analytic_plan, cls.analytic_plan_1, cls.analytic_plan_2 = cls.env['account.analytic.plan'].create([
+            {'name': 'Plan Test'},
+            {'name': 'Sale Project Plan 1'},
+            {'name': 'Sale Project Plan 2'},
+        ])
         cls.analytic_account_sale = cls.env['account.analytic.account'].create({
             'name': 'Project for selling timesheet - AA',
             'plan_id': cls.analytic_plan.id,
@@ -111,9 +114,6 @@ class TestSaleProject(HttpCase, TestSaleProjectCommon):
             'project_id': project.id,
         })
 
-        # Create additional analytic plans at setup to avoid adding fields in project.project between tests
-        cls.analytic_plan_1 = cls.env['account.analytic.plan'].create({'name': 'Sale Project Plan 1'})
-        cls.analytic_plan_2 = cls.env['account.analytic.plan'].create({'name': 'Sale Project Plan 2'})
         cls.analytic_account_1 = cls.env['account.analytic.account'].create({
             'name': 'Analytic Account - Plan 1',
             'plan_id': cls.analytic_plan_1.id,
@@ -1350,3 +1350,18 @@ class TestSaleProject(HttpCase, TestSaleProjectCommon):
         })
         so.action_confirm()
         self.assertEqual(sol.task_id.allocated_hours, 10, "The allocated hours should be 10.")
+
+    def test_create_milestone_from_so_milestone_action_form_view(self):
+        self.product_service_delivered_milestone.service_tracking = 'project_only'
+        so = self.env['sale.order'].create({
+            'partner_id': self.partner.id,
+            'order_line': [Command.create({'product_id': self.product_service_delivered_milestone.id})],
+        })
+        so.action_confirm()
+        action = so.action_view_milestone()
+        self.assertIn((False, 'form'), action['views'], "The milestone action should have a form view to keep its context.")
+
+        milestone_form = Form(self.env['project.milestone'].with_context(action['context']))
+        milestone_form.name = 'Milestone from SO'
+        milestone = milestone_form.save()
+        self.assertEqual(milestone.project_id, so.project_ids)

@@ -200,9 +200,16 @@ export class FormatPlugin extends Plugin {
         const isFormatted = formatsSpecs[format].isFormatted;
         const isNonFormattedWhiteSpaces = (node) =>
             /^(\s|\n)+$/.test(node.nodeValue) && !isFormatted(node, { editable: this.editable });
+        const isEmptyLineBr = (node) => {
+            if (node.nodeName !== "BR") {
+                return false;
+            }
+            const prevLeaf = previousLeaf(node, closestBlock(node));
+            return !prevLeaf || prevLeaf.nodeName === "BR";
+        };
         const targetedTextNodes = targetedNodes.filter(
             (node) =>
-                isTextNode(node) &&
+                (isTextNode(node) || isEmptyLineBr(node) || node.nodeName === "T") &&
                 !isZwnbsp(node) &&
                 !isEmptyTextNode(node) &&
                 !isNonFormattedWhiteSpaces(node) &&
@@ -210,6 +217,10 @@ export class FormatPlugin extends Plugin {
                 this.dependencies.selection.isNodeEditable(node) &&
                 (this.checkPredicates("is_formattable_node_predicates", node) ?? true)
         );
+        const sel = this.dependencies.selection.getSelectionData().deepEditableSelection;
+        if (!targetedTextNodes.length && sel.isCollapsed) {
+            return isFormatted(sel.anchorNode, { editable: this.editable });
+        }
         return (
             targetedTextNodes.length &&
             targetedTextNodes.every((node) => isFormatted(node, { editable: this.editable }))
@@ -278,7 +289,7 @@ export class FormatPlugin extends Plugin {
 
         const cursor = this.dependencies.selection.preserveSelection();
 
-        const selectedTextNodes = /** @type { Text[] } **/ (
+        let selectedTextNodes = /** @type { Node[] } **/ (
             this.dependencies.selection.getTargetedNodes().filter((n) => {
                 if (!this.dependencies.selection.areNodeContentsFullySelected(n)) {
                     return false;
@@ -301,6 +312,10 @@ export class FormatPlugin extends Plugin {
                 return isRelevantTextNode || isFakeBr || followsBr;
             })
         );
+
+        for (const processor of this.getResource("targeted_nodes_processors")) {
+            selectedTextNodes = processor(selectedTextNodes);
+        }
 
         const textNodesToFormat = selectedTextNodes.filter(
             (n) => this.checkPredicates("is_formattable_node_predicates", n) ?? true

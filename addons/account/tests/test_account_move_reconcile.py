@@ -435,6 +435,23 @@ class TestAccountMoveReconcile(AccountTestInvoicingCommon):
             {'amount_residual': 0.0,        'amount_residual_currency': 0.0,    'reconciled': True},
         ])
 
+    def test_reconcile_lines_zero_amount_currency_line_dated_after(self):
+        """ Test that a line having nothing in foreign currency is matched even if dated after the other lines,
+        instead of creating an exchange difference and leaving this line open.
+        """
+        currency = self.other_currency
+
+        line_1 = self.create_line_for_reconciliation(-125.0, -100.0, currency, '2017-01-01')
+        line_2 = self.create_line_for_reconciliation(111.11, 100.0, currency, '2017-01-01')
+        line_3 = self.create_line_for_reconciliation(13.89, 0.0, currency, '2017-02-01')
+        amls = line_1 + line_2 + line_3
+
+        amls.reconcile()
+
+        self.assertTrue(amls.full_reconcile_id)
+        self.assertFalse(amls.full_reconcile_id.exchange_move_id)
+        self.assertRecordValues(amls, [{'amount_residual': 0.0, 'amount_residual_currency': 0.0, 'reconciled': True}] * 3)
+
     def test_reconcile_lines_corner_case_3_zero_balance_one_foreign_currency(self):
         """ Test the special case when one line (credit) has a zero residual amount in company currency probably due to
         some rounding issues or accumulated rounding due to multiple reconciliations.
@@ -5028,6 +5045,48 @@ class TestAccountMoveReconcile(AccountTestInvoicingCommon):
             }
         ]
         self.assertRecordValues(caba_move.line_ids, expected_values)
+
+    def test_cash_basis_base_account_not_most_frequent_account(self):
+        """ Test that the lines of the cash basis entries on the cash basis base account are ignored when
+        looking for the most frequent account of a partner.
+        """
+        self.env.company.tax_exigibility = True
+        tax_account = self.company_data['default_account_tax_sale']
+        tax = self.env['account.tax'].create({
+            'name': 'cash basis 15%',
+            'amount': 15.0,
+            'tax_exigibility': 'on_payment',
+            'cash_basis_transition_account_id': self.copy_account(tax_account).id,
+            'invoice_repartition_line_ids': [
+                Command.create({'repartition_type': 'base'}),
+                Command.create({'repartition_type': 'tax', 'account_id': tax_account.id}),
+            ],
+            'refund_repartition_line_ids': [
+                Command.create({'repartition_type': 'base'}),
+                Command.create({'repartition_type': 'tax', 'account_id': tax_account.id}),
+            ],
+        })
+        partner = self.env['res.partner'].create({'name': 'Cash basis partner'})
+        invoice = self.env['account.move'].create({
+            'move_type': 'out_invoice',
+            'partner_id': partner.id,
+            'invoice_date': fields.Date.today(),
+            'invoice_line_ids': [Command.create({
+                'price_unit': 300.0,
+                'account_id': self.revenue_account.id,
+                'tax_ids': [Command.set(tax.ids)],
+            })],
+        })
+        invoice.action_post()
+        for amount in (100.0, 100.0):
+            self.env['account.payment.register'].with_context(active_model='account.move', active_ids=invoice.ids).create({
+                'amount': amount,
+            })._create_payments()
+
+        self.assertEqual(
+            self.env['account.account']._get_most_frequent_account_for_partner(self.env.company.id, partner.id, 'out_invoice'),
+            self.revenue_account.id,
+        )
 
     def test_cash_basis_full_refund(self):
         """ Ensure the caba entry and the exchange difference journal entry for caba are not created in case of full

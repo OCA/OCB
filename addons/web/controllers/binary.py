@@ -73,6 +73,7 @@ class Binary(http.Controller):
                        filename=None, filename_field='name', mimetype=None, unique=False,
                        download=False, access_token=None, nocache=False):
         download = str2bool(download)
+        mimetype = None  # TODO: remove me in master
         with replace_exceptions(UserError, by=request.not_found()):
             record = request.env['ir.binary']._find_record(xmlid, model, id and int(id), access_token, field=field)
             stream = request.env['ir.binary']._get_stream_from(record.with_context(download_attachments=download), field, filename, filename_field, mimetype)
@@ -186,6 +187,7 @@ class Binary(http.Controller):
                       download=False, width=0, height=0, crop=False, access_token=None,
                       nocache=False):
         download = str2bool(download)
+        mimetype = None  # TODO: remove me in master
         try:
             record = request.env['ir.binary']._find_record(xmlid, model, id and int(id), access_token, field=field)
             stream = request.env['ir.binary']._get_image_stream_from(
@@ -300,6 +302,7 @@ class Binary(http.Controller):
                         last_modified=row[1],
                         response_class=Response,
                     )
+                    response.headers['Content-Security-Policy'] = "default-src 'none'; form-action 'none'"
                 else:
                     response = http.Stream.from_path(file_path('web/static/img/nologo.png')).get_response()
             except Exception:

@@ -776,7 +776,7 @@ class TestChannelInternals(MailCommon, HttpCase):
         ])
         self.assertEqual(len(all_notif), 1, "all + mention message = needaction")
         self.assertEqual(len(mentions_notif), 1, "mentions + mention message = needaction")
-        self.assertEqual(len(nothing_notif), 1, "nothing + mention message = no needaction")
+        self.assertEqual(len(nothing_notif), 1, "nothing + mention message = needaction")
 
         # mute the channel
         now = datetime.now()
@@ -803,7 +803,7 @@ class TestChannelInternals(MailCommon, HttpCase):
         ])
         self.assertEqual(len(all_notif), 0, "mute + all + normal message = no needaction")
         self.assertEqual(len(mentions_notif), 0, "mute + mentions + normal message = no needaction")
-        self.assertEqual(len(nothing_notif), 0, "mute + nothing + normal message = needaction")
+        self.assertEqual(len(nothing_notif), 0, "mute + nothing + normal message = no needaction")
 
         # sending mention message
         with self.with_user("employee"):
@@ -948,3 +948,19 @@ class TestChannelInternals(MailCommon, HttpCase):
         actual_member_ids = [m.partner_id.id if m.partner_id else m.guest_id.id for m in channel.channel_member_ids]
         expected_member_ids = [self.partner_employee.id, self.guest.id, self.env.user.partner_id.id]
         self.assertCountEqual(actual_member_ids, expected_member_ids)
+
+    def test_mute_forever_does_not_schedule_unmute(self):
+        self.authenticate("employee", "employee")
+        crons = self.env.ref("mail.ir_cron_discuss_channel_member_unmute") + self.env.ref(
+            "mail.ir_cron_discuss_users_settings_unmute",
+        )
+        trigger_domain = [("cron_id", "in", crons.ids)]
+        self.env["ir.cron.trigger"].search(trigger_domain).unlink()
+        self.make_jsonrpc_request(
+            "/discuss/settings/mute",
+            {"channel_id": self.test_channel.id, "minutes": -1},
+        )
+        self.make_jsonrpc_request("/discuss/settings/mute", {"minutes": -1})
+        self.assertFalse(self.env["ir.cron.trigger"].search(trigger_domain))
+        self.make_jsonrpc_request("/discuss/settings/mute", {"minutes": 60})
+        self.assertEqual(len(self.env["ir.cron.trigger"].search(trigger_domain)), 1)

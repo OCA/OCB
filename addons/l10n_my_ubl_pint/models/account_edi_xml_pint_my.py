@@ -1,6 +1,7 @@
 # Part of Odoo. See LICENSE file for full copyright and licensing details.
 
 from odoo import models, _
+from odoo.tools.misc import str2bool
 
 
 class AccountEdiXmlUBL21(models.AbstractModel):
@@ -24,6 +25,14 @@ class AccountEdiXmlUBLPINTMY(models.AbstractModel):
     def _export_invoice_filename(self, invoice):
         # EXTENDS account_edi_ubl_cii
         return f"{invoice.name.replace('/', '_')}_pint_my.xml"
+
+    def _export_invoice(self, invoice, convert_fixed_taxes=True):
+        # EXTENDS account.edi.xml.ubl_bis3
+        # Use the export built on the PINT layer (account.edi.ubl_pint_my) by default,
+        # unless the 'l10n_my_ubl_pint.use_pint' param is set to False (BIS 3 based export).
+        if str2bool(self.env['ir.config_parameter'].sudo().get_param('l10n_my_ubl_pint.use_pint', True), default=True):
+            return self.env['account.edi.ubl_pint_my']._export_invoice(invoice, convert_fixed_taxes=convert_fixed_taxes)
+        return super()._export_invoice(invoice, convert_fixed_taxes=convert_fixed_taxes)
 
     # -------------------------------------------------------------------------
     # EXPORT: Old helpers
@@ -62,6 +71,9 @@ class AccountEdiXmlUBLPINTMY(models.AbstractModel):
         tax_scheme_vals_list = super()._get_partner_party_tax_scheme_vals_list(partner, role)
         # See https://docs.peppol.eu/poac/my/pint-my/bis/#_seller_tax_identifier
         tax_scheme_vals_list[0]['company_id'] = partner.sst_registration_number or 'NA'
+        # [ibr-sr-70] The SST registration number is the TAX identifier (ibt-031/ibt-048), under the 'VAT' scheme,
+        # since the TIN already takes the only other tax scheme allowed for the seller (ibt-032).
+        tax_scheme_vals_list[0]['tax_scheme_vals'] = {'id': 'VAT'}
         if role == 'supplier':
             # TIN
             gst_tax_scheme = tax_scheme_vals_list[0].copy()
@@ -176,10 +188,12 @@ class AccountEdiXmlUBLPINTMY(models.AbstractModel):
         commercial_partner = partner.commercial_partner_id
 
         if commercial_partner.country_code == 'MY':
+            # [ibr-sr-70] The SST registration number is the TAX identifier (ibt-031/ibt-048), under the 'VAT' scheme,
+            # since the TIN already takes the only other tax scheme allowed for the seller (ibt-032).
             vals['party_node']['cac:PartyTaxScheme'] = [{
                 'cbc:CompanyID': {'_text': commercial_partner.sst_registration_number or 'NA'},
                 'cac:TaxScheme': {
-                    'cbc:ID': {'_text': 'NOT_EU_VAT'},
+                    'cbc:ID': {'_text': 'VAT'},
                 },
             }]
 
@@ -217,5 +231,9 @@ class AccountEdiXmlUBLPINTMY(models.AbstractModel):
         # unless invoicing for a service.
         constraints.pop('tax_on_line', '')
         constraints.pop('cen_en16931_tax_line', '')
+
+        # The SST registration number is under the 'VAT' scheme but has no country code prefix (no BR-CO-09 in PINT).
+        constraints.pop('cen_en16931_supplier_vat_country_code', '')
+        constraints.pop('cen_en16931_customer_vat_country_code', '')
 
         return constraints
