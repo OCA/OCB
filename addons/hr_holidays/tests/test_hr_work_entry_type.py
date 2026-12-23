@@ -52,9 +52,12 @@ class TestHrWorkEntryType(TestHrHolidaysCommon):
         )
         with freeze_time('2025-09-03 13:00:00'):
             employee._compute_leave_status()
+            # time off counted as working time does not make the employee away
             self.assertFalse(employee.is_absent)
-            self.assertEqual(employee.leave_date_from, leave_0.request_date_from)
-            self.assertEqual(employee.leave_date_to, employee._get_first_working_interval_batch({employee.id: leave_0.date_to}).get(employee.id).date())
+            self.assertFalse(employee.leave_date_from)
+            self.assertFalse(employee.leave_date_to)
+            self.assertFalse(employee.current_work_entry_type_id)
+            self.assertNotIn(employee, self.env['hr.employee'].search([('is_absent', '=', True)]))
 
         # leaves overlap between time on and time off is allowed even without allow_request_on_top
         leave_1 = self.env['hr.leave'].create({
@@ -80,6 +83,11 @@ class TestHrWorkEntryType(TestHrHolidaysCommon):
         with freeze_time('2025-09-03 13:00:00'):
             employee._compute_leave_status()
             self.assertTrue(employee.is_absent)
+            self.assertEqual(employee.leave_date_from, leave_1.request_date_from)
+            # back on the next day: the remote work does not keep the employee away
+            self.assertEqual(employee.leave_date_to, date(2025, 9, 4))
+            employee.invalidate_recordset(['current_work_entry_type_id'])
+            self.assertEqual(employee.current_work_entry_type_id, work_entry_type)
 
         with freeze_time('2025-09-04 13:00:00'):
             employee._compute_leave_status()
@@ -387,10 +395,8 @@ class TestHrWorkEntryType(TestHrHolidaysCommon):
         non working day to compensate, and keeps the resource result; "working
         days" reaches the same result through the generic branch.
 
-        The resource computation does not prorate the day: per
-        `_get_attendance_intervals_days_data`, a day worth 3/4 of the theoretical
-        day or less counts as half a day, above that as a full one. 3 hours is
-        below 8 * 3 / 4, hence half a day for 3 hours.
+        A request in hours counts the share of the day's work hours it takes:
+        3 of the 8 hours of that Wednesday.
         """
         calendar_leave = self.env['hr.leave'].create({
             'employee_id': self._duration_employee('Calendar Wednesday').id,
@@ -409,9 +415,9 @@ class TestHrWorkEntryType(TestHrHolidaysCommon):
             'request_hour_to': 12,
         })
 
-        self.assertEqual(calendar_leave._get_durations()[calendar_leave.id], (0.5, 3.0))
+        self.assertEqual(calendar_leave._get_durations()[calendar_leave.id], (0.375, 3.0))
         self.assertEqual(
-            working_leave._get_durations()[working_leave.id], (0.5, 3.0),
+            working_leave._get_durations()[working_leave.id], (0.375, 3.0),
             "On a working day both counting modes give the same duration")
 
     def test_duration_partial_day_on_weekend(self):
