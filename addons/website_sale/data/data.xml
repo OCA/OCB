@@ -54,7 +54,7 @@
             <field name="model_id" ref="model_product_product"/>
             <field name="state">code</field>
             <field name="code">
-ProductProduct = model.env['product.product']
+ProductProduct = model.env['product.product'].sudo(False)
 FieldMonetary = model.env['ir.qweb.field.monetary']
 
 website = request.website.get_current_website()
