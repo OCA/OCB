@@ -187,6 +187,7 @@ class PurchaseOrderLine(models.Model):
                     picking = line_pickings[0]
                 else:
                     pickings = line.order_id.picking_ids.filtered(lambda x: x.state not in ('done', 'cancel') and x.location_dest_id.usage in ('internal', 'transit', 'customer'))
+                    pickings = pickings._filter_pickings_for_new_moves()
                     picking = pickings and pickings[0] or False
                 if not picking:
                     if not line.product_qty > line.qty_received:
@@ -374,9 +375,10 @@ class PurchaseOrderLine(models.Model):
         description_picking = ''
         if values.get('product_description_variants'):
             description_picking = values['product_description_variants']
+        orderpoint_only = values['orderpoint_id'] and not values['move_dest_ids']
         lines = self.filtered(
             lambda l: l.propagate_cancel == values['propagate_cancel']
-            and (l.orderpoint_id == values['orderpoint_id'] if values['orderpoint_id'] and not values['move_dest_ids'] else True)
+            and (l.orderpoint_id == values['orderpoint_id'] if orderpoint_only else not (l.orderpoint_id and not l.move_dest_ids)),
         )
 
         # In case 'product_description_variants' is in the values, we also filter on the PO line
