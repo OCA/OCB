@@ -57,6 +57,7 @@ safe_attrs = defs.safe_attrs | frozenset(
      'data-shape', 'data-shape-colors', 'data-file-name', 'data-original-mimetype',
      ])
 
+unsafe_attrs = ('data-tooltip-template', 'data-tooltip-info')
 
 class _Cleaner(clean.Cleaner):
 
@@ -90,6 +91,9 @@ class _Cleaner(clean.Cleaner):
             self.tag_quote(el)
 
         super(_Cleaner, self).__call__(doc)
+
+        if self.javascript:
+            etree.strip_attributes(doc, *unsafe_attrs)
 
         # if we keep attributes but still remove classes
         if not getattr(self, 'safe_attrs_only', False) and self.strip_classes:

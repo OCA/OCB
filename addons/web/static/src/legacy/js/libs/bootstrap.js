@@ -18,7 +18,7 @@ odoo.define('web.bootstrap.extensions', function () {
  */
 var bsSanitizeWhiteList = $.fn.tooltip.Constructor.Default.whiteList;
 
-bsSanitizeWhiteList['*'].push('title', 'style', /^data-[\w-]+/);
+bsSanitizeWhiteList['*'].push('title', 'style', /^data-(?!tooltip)[\w-]+/);
 
 bsSanitizeWhiteList.header = [];
 bsSanitizeWhiteList.main = [];
