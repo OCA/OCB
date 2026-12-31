@@ -108,6 +108,11 @@ class PurchaseOrderLine(models.Model):
 
     def write(self, vals):
         values = vals
+        if 'product_id' in values and any(
+            line.product_id.id != values['product_id'] and any(move.state == 'done' for move in line.move_ids)
+            for line in self
+        ):
+            raise UserError(_("You cannot change the product of a purchase order line linked to completed stock moves."))
         if values.get('date_planned') or values.get('date_promised'):
             new_date_planned = values.get('date_planned')
             new_date_promised = values.get('date_promised')
@@ -207,6 +212,7 @@ class PurchaseOrderLine(models.Model):
                     picking = line_pickings[0]
                 else:
                     pickings = line.order_id.picking_ids.filtered(lambda x: x.state not in ('done', 'cancel') and x.location_dest_id.usage in ('internal', 'transit', 'customer'))
+                    pickings = pickings._filter_pickings_for_new_moves()
                     picking = pickings and pickings[0] or False
 
                 # if no picking was found we look for OUT picking in case of -ve qty update before creating a new picking
