@@ -247,6 +247,58 @@ class TestComposerForm(TestMailComposer):
         self.assertEqual(len(composer_form.attachment_ids), 0)
 
     @users('employee')
+    @mute_logger('odoo.addons.mail.models.mail_mail')
+    def test_mail_composer_comment_wtpl_change_recipients(self):
+        """ Picking a template only updates recipients when there are none yet
+        or when the template holds specific recipients: a template using the
+        record default recipients must not reset the composer ones. """
+        specific_template = self.template
+        specific_template.write({
+            'email_to': self.partner_2.email_formatted,
+            'partner_to': False,
+            'use_default_to': False,
+        })
+        default_template = specific_template.copy(default={
+            'email_to': False,
+            'partner_to': False,
+            'use_default_to': True,
+        })
+        # default recipients of the test record are its customer
+        default_recipient = self.partner_1
+
+        cases = [
+            (False, False, specific_template, self.partner_2,
+             'No template -> specific recipients'),
+            (self.partner_employee, specific_template, specific_template.copy(), self.partner_2,
+             'Specific recipients -> specific recipients'),
+            (self.partner_employee, specific_template, default_template, self.partner_employee,
+             'Specific recipients -> default recipients, composer recipients kept'),
+            (False, default_template, default_template.copy(), default_recipient,
+             'Default recipients -> default recipients, no composer recipients'),
+            (self.partner_employee, default_template, default_template.copy(), self.partner_employee,
+             'Default recipients -> default recipients, composer recipients kept'),
+            (self.partner_employee, default_template, specific_template, self.partner_2,
+             'Default recipients -> specific recipients'),
+            (False, specific_template, False, False,
+             'Specific recipients -> no template'),
+            (False, default_template, False, False,
+             'Default recipients -> no template'),
+        ]
+        for previous_partners, previous_template, new_template, expected_partners, case_name in cases:
+            with self.subTest(case=case_name):
+                context = self._get_web_context(self.test_record, add_web=True)
+                if previous_template:
+                    context['default_template_id'] = previous_template.id
+                if previous_partners:
+                    context['default_partner_ids'] = previous_partners.ids
+                composer_form = Form(self.env['mail.compose.message'].with_context(context))
+                composer_form.template_id = new_template or self.env['mail.template']
+                self.assertEqual(
+                    sorted(composer_form.partner_ids.ids),
+                    sorted((expected_partners or self.env['res.partner']).ids),
+                )
+
+    @users('employee')
     def test_mail_composer_comment_wtpl(self):
         composer_form = Form(self.env['mail.compose.message'].with_context(
             self._get_web_context(self.test_record, add_web=True, default_template_id=self.template.id)
